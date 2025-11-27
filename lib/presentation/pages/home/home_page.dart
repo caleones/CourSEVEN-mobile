@@ -21,6 +21,7 @@ import 'course_list_filter.dart';
 import 'create/course_create_page.dart';
 import 'student/student_courses_page.dart';
 import 'student/student_grades_dashboard_page.dart';
+import 'teacher/teacher_grades_dashboard_page.dart';
 import 'teacher/teacher_courses_page.dart';
 
 class HomePage extends ConsumerStatefulWidget {
@@ -296,7 +297,10 @@ class _HomePageState extends ConsumerState<HomePage> {
     final authState = ref.watch(authNotifierProvider);
     final courseState = ref.watch(courseNotifierProvider);
     final enrollmentState = ref.watch(enrollmentNotifierProvider);
+    // Whether the logged-in student has any graded tasks.
     final hasStudentGrades = ref.watch(studentHasGradesProvider);
+    // Whether the logged-in teacher has any graded tasks.
+    final hasTeacherGrades = ref.watch(teacherHasGradesProvider);
 
     final isLoading = authState.isLoading ||
         courseState.isLoading ||
@@ -320,6 +324,7 @@ class _HomePageState extends ConsumerState<HomePage> {
           enrollments: enrollmentState.enrollments,
           enrollmentState: enrollmentState,
           hasStudentGrades: hasStudentGrades,
+          hasTeacherGrades: hasTeacherGrades,
         ),
       );
     }
@@ -348,6 +353,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     required List<Enrollment> enrollments,
     required EnrollmentsState enrollmentState,
     required AsyncValue<bool> hasStudentGrades,
+    required AsyncValue<bool> hasTeacherGrades,
   }) {
     return SingleChildScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -361,6 +367,7 @@ class _HomePageState extends ConsumerState<HomePage> {
             context: context,
             courses: teacherCourses,
             onAddCourse: () => _openCourseCreation(context),
+            hasTeacherGrades: hasTeacherGrades,
           ),
           const SizedBox(height: 24),
           _buildLearningSection(
@@ -606,6 +613,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     required BuildContext context,
     required List<Course> courses,
     required VoidCallback onAddCourse,
+    required AsyncValue<bool> hasTeacherGrades,
   }) {
     final sortedCourses = [...courses]
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
@@ -615,6 +623,13 @@ class _HomePageState extends ConsumerState<HomePage> {
     final activeCount = courses.where((c) => c.isActive).length;
     final inactiveCount = courses.length - activeCount;
     final totalCount = courses.length;
+    // Determine whether to show the teacher dashboard button. If
+    // teacherHasGrades is loading, we'll show a skeleton placeholder.
+    final showGradesButton = hasTeacherGrades.maybeWhen(
+      data: (value) => value,
+      orElse: () => false,
+    );
+    final isGradesLoading = hasTeacherGrades.isLoading;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(20),
@@ -731,6 +746,33 @@ class _HomePageState extends ConsumerState<HomePage> {
             ),
           ],
           const SizedBox(height: 16),
+          // Teacher dashboard button: show loading skeleton, button or nothing.
+          if (isGradesLoading) ...[
+            _buildGradesButtonSkeleton(context),
+            const SizedBox(height: 12),
+          ] else if (showGradesButton) ...[
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => _openTeacherGradesDashboard(context),
+                icon: const Icon(Icons.insights_rounded),
+                label: const Text('VER NOTAS DE ESTUDIANTES'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppTheme.goldAccent,
+                  side: const BorderSide(color: AppTheme.goldAccent, width: 1.4),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  textStyle: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.2,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
@@ -1225,6 +1267,14 @@ class _HomePageState extends ConsumerState<HomePage> {
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => const StudentGradesDashboardPage(),
+      ),
+    );
+  }
+
+  void _openTeacherGradesDashboard(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const TeacherGradesDashboardPage(),
       ),
     );
   }

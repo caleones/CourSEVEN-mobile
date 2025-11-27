@@ -6,6 +6,7 @@ import '../../../domain/use_cases/task_submission/get_submission_for_group_use_c
 import '../../../domain/use_cases/task_submission/update_submission_editing_state_use_case.dart';
 import '../../../domain/use_cases/task_submission/delete_submission_with_blocks_use_case.dart';
 import '../../../domain/use_cases/task_submission/grade_submission_use_case.dart';
+import '../../../domain/use_cases/task_submission/get_course_submissions_overview_use_case.dart';
 import '../auth/auth_provider.dart';
 import '../common/repository_providers.dart';
 
@@ -84,3 +85,24 @@ final gradeSubmissionUseCaseProvider = Provider<GradeSubmissionUseCase>((ref) {
     },
   );
 });
+
+final getCourseSubmissionsOverviewUseCaseProvider =
+    Provider<GetCourseSubmissionsOverviewUseCase>((ref) {
+  return GetCourseSubmissionsOverviewUseCase(
+    taskRepository: ref.watch(taskRepositoryProvider),
+    submissionRepository: ref.watch(taskSubmissionRepositoryProvider),
+    gradeRepository: ref.watch(taskStudentGradeRepositoryProvider),
+    learningSpaceRepository: ref.watch(learningSpaceRepositoryProvider),
+    getAccessToken: () async {
+      return await ref.read(authNotifierProvider.notifier).getAccessToken();
+    },
+  );
+});
+
+final courseSubmissionsOverviewProvider =
+    FutureProvider.autoDispose.family<CourseSubmissionsOverview, String>(
+  (ref, courseId) async {
+    final useCase = ref.watch(getCourseSubmissionsOverviewUseCaseProvider);
+    return useCase.execute(courseId: courseId);
+  },
+);

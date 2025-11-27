@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../domain/models/task_peer_review.dart';
 
 import '../common/common.dart';
 import '../../widgets/common/common.dart';
 import '../../theme/app_theme.dart';
+import '../../providers/task_peer_review/task_peer_review_provider.dart';
+import '../../widgets/dialogs/app_dialogs.dart';
 
-class PeerReviewFormPage extends StatefulWidget {
+class PeerReviewFormPage extends ConsumerStatefulWidget {
   const PeerReviewFormPage({
     super.key,
     required this.teammateLabel,
@@ -17,10 +20,10 @@ class PeerReviewFormPage extends StatefulWidget {
   final PeerReviewRubric initialRubric;
 
   @override
-  State<PeerReviewFormPage> createState() => _PeerReviewFormPageState();
+  ConsumerState<PeerReviewFormPage> createState() => _PeerReviewFormPageState();
 }
 
-class _PeerReviewFormPageState extends State<PeerReviewFormPage> {
+class _PeerReviewFormPageState extends ConsumerState<PeerReviewFormPage> {
   late List<PeerReviewCriterionScore> _criteria;
   late List<TextEditingController> _strengthsControllers;
   late List<TextEditingController> _improvementControllers;
@@ -35,11 +38,8 @@ class _PeerReviewFormPageState extends State<PeerReviewFormPage> {
         ? PeerReviewRubric.standard().criteria
         : widget.initialRubric.criteria;
 
-    // Clonamos para no mutar la instancia que viene de afuera.
     _criteria = baseCriteria.map((c) => c.copyWith()).toList();
 
-    // Controllers por criterio para que el texto se mantenga
-    // y cambie correctamente al navegar entre pasos.
     _strengthsControllers = _criteria
         .map((c) => TextEditingController(text: c.strengthsComment))
         .toList();
@@ -523,7 +523,82 @@ class _PeerReviewFormPageState extends State<PeerReviewFormPage> {
     );
 
     if (confirmed == true && mounted) {
-      _submit();
+      final validationUseCase = ref.read(validatePeerReviewUseCaseProvider);
+      try {
+        final result = await validationUseCase.execute(
+          rubric: rubric,
+          reviewerLabel: null,
+          targetLabel: widget.teammateLabel,
+          taskTitle: null,
+        );
+        if (!result.isValid) {
+          await showModalBottomSheet<void>(
+            context: context,
+            isScrollControlled: true,
+            backgroundColor:
+                Theme.of(context).colorScheme.surface.withOpacity(0.95),
+            shape: const RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+            ),
+            builder: (ctx) {
+              return Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  24,
+                  20,
+                  24 + MediaQuery.of(ctx).viewInsets.bottom,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Revisa tu evaluación',
+                      style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      result.message,
+                      style: Theme.of(ctx).textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 20),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: FilledButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppTheme.goldAccent,
+                          foregroundColor: AppTheme.premiumBlack,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 24,
+                            vertical: 14,
+                          ),
+                        ),
+                        child: const Text('CORREGIR'),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          );
+          setState(() {
+            _currentIndex = 0;
+          });
+          return;
+        }
+        _submit();
+      } catch (e) {
+        if (!mounted) return;
+        await showAppInfoDialog(
+          context,
+          title: 'Error de validación',
+          message:
+              'Ocurrió un error al validar tu revisión: $e. Intenta nuevamente.',
+        );
+      }
     }
   }
 

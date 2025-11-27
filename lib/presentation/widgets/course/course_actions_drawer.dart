@@ -17,6 +17,10 @@ class CourseActionsDrawer extends StatelessWidget {
   final bool isLifecycleBusy;
   final VoidCallback? onToggleCourseStatus;
   final VoidCallback? onDeleteCourse;
+  // Callback to view submissions (grading hub) for the course. Visible only to teachers.
+  final VoidCallback? onViewSubmissions;
+  // Callback to view peer reviews for the course. Visible only to teachers.
+  final VoidCallback? onViewPeerReviews;
 
   const CourseActionsDrawer({
     super.key,
@@ -35,6 +39,8 @@ class CourseActionsDrawer extends StatelessWidget {
     this.isLifecycleBusy = false,
     this.onToggleCourseStatus,
     this.onDeleteCourse,
+    this.onViewSubmissions,
+    this.onViewPeerReviews,
   });
 
   @override
@@ -95,6 +101,18 @@ class CourseActionsDrawer extends StatelessWidget {
           title: isCourseActive ? 'Pausar curso' : 'Reactivar curso',
           onTap: onToggleCourseStatus,
           enabled: !isLifecycleBusy && onToggleCourseStatus != null,
+        ),
+        AppDrawerAction(
+          icon: Icons.fact_check_rounded,
+          title: 'Calificar tareas',
+          onTap: onViewSubmissions,
+          enabled: onViewSubmissions != null,
+        ),
+        AppDrawerAction(
+          icon: Icons.rate_review_rounded,
+          title: 'Ver coevaluaciones',
+          onTap: onViewPeerReviews,
+          enabled: onViewPeerReviews != null,
         ),
       ]);
     } else {

@@ -23,6 +23,8 @@ import '../learning_space/learning_space_detail_page.dart';
 import 'course_edit_page.dart';
 import 'learning_space_create_page.dart';
 import 'course_students_page.dart';
+import 'teacher/course_submissions_dashboard_page.dart';
+import 'teacher/course_peer_reviews_page.dart';
 
 import '../common/common.dart';
 
@@ -696,6 +698,18 @@ class _CourseDetailPageState extends ConsumerState<CourseDetailPage> {
                 _handleCourseStatusToggle(course);
               }
             : null,
+        onViewSubmissions: isTeacher
+            ? () {
+                Navigator.pop(context);
+                _openCourseSubmissionsDashboard(context, course);
+              }
+            : null,
+        onViewPeerReviews: isTeacher
+            ? () {
+                Navigator.pop(context);
+                _openCoursePeerReviewsPage(context, course);
+              }
+            : null,
       ),
     );
   }
@@ -718,6 +732,24 @@ class _CourseDetailPageState extends ConsumerState<CourseDetailPage> {
           courseId: course.id,
           courseName: course.name,
         ),
+      ),
+    );
+  }
+
+  Future<void> _openCourseSubmissionsDashboard(
+      BuildContext context, Course course) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => CourseSubmissionsDashboardPage(course: course),
+      ),
+    );
+  }
+
+  Future<void> _openCoursePeerReviewsPage(
+      BuildContext context, Course course) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => CoursePeerReviewsPage(course: course),
       ),
     );
   }

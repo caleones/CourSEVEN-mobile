@@ -1,0 +1,83 @@
+name: courseven
+description: "CourSEVEN - Clean Architecture Flutter App"
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.1.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+
+  # State Management
+  flutter_riverpod: ^2.5.1
+  get: ^4.6.6  # TODO: Remove after migration complete
+
+  # HTTP & Network
+  dio: ^5.3.2
+  http: ^1.1.0
+  connectivity_plus: ^5.0.1
+
+  # Storage
+  shared_preferences: ^2.2.2
+  flutter_secure_storage: ^9.0.0
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+
+  # Dependency Injection
+  get_it: ^7.6.4
+
+  # JSON Serialization
+  json_annotation: ^4.8.1
+
+  # Utils
+  logger: ^2.0.2+1
+  intl: ^0.20.2
+  flutter_dotenv: ^5.1.0
+  flutter_markdown: ^0.7.0
+  flutter_quill: ^11.5.0
+  markdown_quill: ^4.3.0
+  markdown: ^7.2.1
+  collection: ^1.18.0
+  meta: ^1.15.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^2.0.0
+  flutter_launcher_icons: ^0.13.1
+  flutter_native_splash: ^2.4.1
+
+  # Code Generation
+  build_runner: ^2.4.7
+  json_serializable: ^6.7.1
+  hive_generator: ^2.0.1
+
+flutter:
+  uses-material-design: true
+
+  # Assets
+  assets:
+    - assets/images/
+    - assets/icons/
+    # Ensure .env is bundled so flutter_dotenv can load it on device
+    - .env
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: assets/images/courseven_logo_padded.png
+  adaptive_icon_background: "#050505"
+  adaptive_icon_foreground: assets/images/courseven_logo_padded.png
+  min_sdk_android: 21
+  remove_alpha_ios: true
+
+flutter_native_splash:
+  color: "#050505"
+  image: assets/images/courseven_logo_padded.png
+  android_12:
+    color: "#050505"
+    image: assets/images/courseven_logo_padded.png

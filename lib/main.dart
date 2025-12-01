@@ -21,8 +21,11 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
     await dotenv.load(fileName: '.env');
-    if (kDebugMode) {}
-  } catch (e) {}
+  } catch (e) {
+    if (kDebugMode) {
+      print('Error loading .env: $e');
+    }
+  }
 
   try {
     await initializeDateFormatting('es');

@@ -1,96 +1,84 @@
-# CourSEVEN – Documentación técnica
+# Documentación del sistema CourSEVEN
 
-## Introducción y propósito
+CourSEVEN es una aplicación móvil desarrollada en Flutter como proyecto final del programa de **Ingeniería de Sistemas y Computación** de la Universidad del Norte.  El objetivo principal es ofrecer una plataforma de gestión del aprendizaje (LMS) que integre un **modelo pedagógico con evaluación por pares**, permitiendo que los estudiantes asuman un rol activo en la valoración del trabajo de sus compañeros y, al hacerlo, aprendan a autoevaluarse.  Esta documentación técnica describe la estructura interna de la aplicación, sus modelos de datos y los elementos más destacados de su arquitectura.
 
-CourSEVEN es un prototipo de aplicación móvil multiplataforma desarrollado en **Flutter** con arquitectura limpia.  El proyecto nace como propuesta de ingeniería para integrar un **modelo pedagógico basado en coevaluación entre pares** dentro de una ruta de aprendizaje estructurada.  La aplicación permite que un mismo usuario cree cursos (rol de docente) y se inscriba en cursos creados por otros (rol de estudiante), con lo que no existe un inicio de sesión separado: el rol se **infiere** según la relación con los recursos del curso (quien crea un curso actúa como docente, quien se enrola actúa como estudiante).  Los docentes pueden crear espacios de aprendizaje, lecciones y tareas; los estudiantes pueden entregar trabajos individuales o grupales y evaluar a sus compañeros mediante rúbricas.
+## Arquitectura general
 
-El prototipo se integra con el servicio institucional **ROBLE** para autenticación y operaciones CRUD de datos.  En el diseño propuesto se definen tres orquestadores – transaccional, operacional y de inteligencia artificial – que median entre la aplicación y los servicios externos【763381898702026†L1138-L1204】.  Sin embargo, la versión implementada en este repositorio sólo incorpora el orquestador transaccional (autenticación/gestión de sesiones) y el orquestador operacional (operaciones CRUD); el orquestador de IA (para resúmenes automáticos de coevaluaciones) es conceptual y no está programado.
+El proyecto sigue un enfoque inspirado en la *Clean Architecture*, separando claramente la capa de presentación de la lógica de negocio y del acceso a datos.  Esta separación favorece la mantenibilidad y la posibilidad de evolución del sistema.
 
-## Arquitectura del sistema
+- **Capa de presentación**: Se encuentra en `lib/presentation`.  Contiene las páginas de la interfaz de usuario, widgets reutilizables y proveedores de estado basados en **Riverpod**.  La navegación se gestiona con **GetX** (`GetMaterialApp`), y la aplicación soporta tema claro/oscuro mediante un proveedor de tema (`themeProvider`).
+- **Capa de dominio**: En `lib/domain` se definen los **modelos de datos**, los **repositorios** (interfaces de acceso a datos) y los **casos de uso** (use cases) que encapsulan la lógica de negocio.  Cada caso de uso recibe un repositorio y una función para obtener el token de acceso; de esta manera se aíslan los detalles de la infraestructura.
+- **Capa de servicios/datos**: La carpeta `lib/core` contiene servicios de bajo nivel.  El **RobleService** gestiona las peticiones HTTP contra el API Roble (base de datos e identidad) y abstrae la autenticación.  El **RobleCrudRepository** implementa operaciones genéricas (crear, leer, actualizar, borrar) sobre tablas de Roble y es extendido por repositorios concretos (por ejemplo `CourseRepository`).  `AiService` conecta con un modelo de IA para moderar las co‑evaluaciones, validando que los comentarios sean respetuosos y consistentes.
+- **Gestión de estado**: Se usa **flutter_riverpod**.  Cada entidad (cursos, espacios de aprendizaje, tareas, etc.) dispone de un *StateNotifier* que mantiene la lista de elementos, un indicador de carga y posibles errores.  Estos notifiers exponen métodos asíncronos que invocan casos de uso para cargar, crear o actualizar datos.
+- **Configuración**: Variables sensibles como claves API o URL de Roble se cargan desde un archivo `.env` mediante `flutter_dotenv`.  Los tokens de sesión se almacenan de forma segura con `flutter_secure_storage`.
 
-El repositorio sigue la **arquitectura limpia**, separando responsabilidades en capas bien definidas:
+El siguiente diagrama ofrece una visión conceptual de las capas y su interacción:
 
-| Capa | Descripción |
-| --- | --- |
-| **Core** | Configuración global (rutas, temas, constantes) y servicios compartidos.  Destaca el `RobleService`, encargado de realizar las llamadas HTTP a la API de ROBLE, manejar tokens de acceso y refresco, y persistirlos de manera segura mediante `flutter_secure_storage`. |
-| **Domain** | Contiene los **modelos de datos** (User, Course, LearningSpace, Lesson, Task, Enrollment, TaskSubmission, TaskPeerReview, TaskStudentGrade, etc.), los **repositorios** que abstraen las operaciones CRUD sobre la API, y los **casos de uso** que encapsulan la lógica de negocio.  Los casos de uso coordinan los repositorios para ejecutar operaciones de alto nivel (crear curso, listar aprendizajes, calcular calificaciones, etc.). |
-| **Presentation** | Define la interfaz de usuario mediante páginas (`pages`), proveedores de estado (`providers`) y widgets reutilizables.  Utiliza Riverpod para gestión de estados y `Get` para navegación y rutas.  La página principal (`HomePage`) se divide en secciones de “Mi enseñanza” (cursos donde el usuario es docente) y “Mi aprendizaje” (cursos donde está inscrito), demostrando que el rol se infiere de los datos. |
-
-### Orquestadores
-
-El diseño teórico describe tres orquestadores【763381898702026†L1138-L1204】:
-
-* **Orquestador transaccional**: gestiona autenticación y renovación de tokens con ROBLE mediante 2FA y correo electrónico.  Esta funcionalidad se implementa en `AuthNotifier` y `RobleService` en el código.  El usuario inicia sesión con su correo y contraseña, se almacenan de forma cifrada el `access_token` y `refresh_token`, y se proporciona un mecanismo para mantener la sesión.
-* **Orquestador operacional**: integra y orquesta las operaciones CRUD de los diferentes recursos.  En el prototipo se materializa en los distintos **repositorios** (`CourseRepository`, `TaskRepository`, etc.) y en los **casos de uso** que los combinan para crear cursos, gestionar espacios de aprendizaje, tareas, grupos y evaluaciones.  Cada caso de uso realiza llamadas HTTP, manipula los modelos y devuelve objetos de dominio.
-* **Orquestador de inteligencia artificial**: está pensado para construir prompts y generar resúmenes automáticos de coevaluaciones o dashboards analíticos【763381898702026†L1138-L1204】.  **No está implementado** en esta versión; toda la calificación se calcula determinísticamente (promediando la rúbrica de coevaluación).  La ausencia del orquestador de IA debe documentarse como trabajo futuro.
-
-### Flujo de usuario y roles
-
-1. **Autenticación única**: el usuario inicia sesión con sus credenciales de ROBLE.  No se almacena información explícita de rol en el modelo `User`; sólo se guarda id, email, nombre y fecha de creación.  La comprobación de rol se realiza evaluando si el usuario es creador de un curso (rol docente) o está inscrito en un curso (rol estudiante).  Por tanto, un mismo usuario puede ser simultáneamente docente en algunos cursos y estudiante en otros.
-2. **Docente**: crea cursos mediante `CreateCourseUseCase`, genera códigos de inscripción únicos y define el peso de cada espacio de aprendizaje.  Dentro del curso crea **espacios de aprendizaje**, cada uno con un peso en el total del curso; en cada espacio puede añadir **lecciones** y **tareas**.  Las tareas pueden ser individuales o en grupo, tener fecha límite y asignar pesos para la calificación de docente y coevaluaciones.  El docente también puede calificar las entregas y agregar retroalimentación.
-3. **Estudiante**: se inscribe en un curso introduciendo el código, accede a los espacios de aprendizaje, lee las lecciones (que pueden contener bloques de texto, vídeo o PDF) y presenta tareas.  En tareas grupales puede integrarse a un grupo mediante `joinGroupUseCase` y colaborar con sus compañeros.  Tras entregar una tarea grupal se activa el **wizard de coevaluación** (`TaskPeerReviewWizardPage`), donde cada estudiante evalúa a sus compañeros usando una rúbrica de tres criterios: participación, trabajo en equipo y responsabilidad, cada uno con un peso (0.4, 0.3 y 0.3 respectivamente).  El estudiante asigna un puntaje de 0 a 5 y escribe comentarios para fortalezas y aspectos a mejorar.
-4. **Calificación**: el **use case** `CalculateFinalGradeUseCase` combina la calificación del docente y el promedio de coevaluaciones.  El peso de cada componente se define en la tarea (`teacherRatio` y `peerRatio`).  Los resultados se almacenan en `TaskStudentGrade` y se muestran en el **panel de calificaciones** del estudiante (`StudentGradesDashboardPage`), que resume el promedio general del curso y las contribuciones de docente y pares.
+![Diagrama de arquitectura](architecture.png)
 
 ## Modelo de datos
 
-El dominio está modelado con clases inmutables que reflejan las entidades del sistema.  La siguiente tabla resume las más relevantes:
+La capa de dominio define las clases que representan las entidades fundamentales del sistema.  Cada modelo incluye atributos, constructores para conversión JSON y métodos de utilidad (`copyWith`).  A continuación se resume cada entidad y sus relaciones principales.
 
-| Entidad | Campos principales (resumen) | Propósito |
-| --- | --- | --- |
-| **User** | `id`, `email`, `firstName`, `lastName`, `username`, `createdAt`, `isActive` | Representa a cualquier usuario autenticado.  No almacena rol; se usa para identificar al creador de cursos o al estudiante en inscripciones. |
-| **Course** | `id`, `name`, `description`, `teacherId`, `joinCode`, `createdAt`, `isActive`, `weightingMode`, `learningSpacesCount`, `studentsCount` | Curso creado por un docente.  Incluye un código de inscripción único generado al crear el curso y la modalidad de ponderación (automática o manual). |
-| **LearningSpace** | `id`, `courseId`, `name`, `description`, `position`, `weight`, `weightingMode`, `createdAt`, `isActive`, `lessonsCount`, `tasksCount` | Espacio de aprendizaje dentro de un curso.  Tiene un peso que contribuye a la calificación total del curso y contiene lecciones y tareas. |
-| **Lesson** | `id`, `learningSpaceId`, `title`, `description`, `position`, `createdAt`, `isActive`, `contentBlocksCount` | Lección que agrupa bloques de contenido (texto, vídeo o PDF). |
-| **ContentBlock** | `id`, `lessonId`, `type` (`text`, `video`, `pdf`), `content`, `position`, `createdAt` | Bloque de contenido dentro de una lección; permite crear rutas de aprendizaje ricas. |
-| **Task** | `id`, `learningSpaceId`, `title`, `description`, `position`, `type` (`individual` o `group`), `weight`, `dueDate`, `teacherRatio`, `peerRatio`, `createdBy`, `createdAt`, `isActive` | Tarea de evaluación.  Define si es individual o grupal, su peso en el espacio de aprendizaje y el porcentaje de nota asignado al docente y a la coevaluación. |
-| **Enrollment** | `id`, `courseId`, `studentId`, `enrolledAt`, `canAccessCourse`, `isSuspended`, `finalGrade` | Relación que indica que un estudiante está inscrito en un curso.  Se usa para listar cursos del estudiante y determinar si puede acceder al contenido. |
-| **LearningSpaceGroup** | `id`, `learningSpaceId`, `name`, `description`, `createdAt`, `membersCount` | Equipo para tareas grupales.  Cada estudiante se inscribe en un grupo para colaborar en una entrega. |
-| **LearningSpaceGroupMembership** | `id`, `groupId`, `studentId`, `joinedAt`, `isActive` | Unión de un estudiante a un grupo. |
-| **TaskSubmission** | `id`, `taskId`, `studentId` (para tareas individuales), `groupId` (para grupales), `status` (`draft`, `submitted`, `graded`), `submittedAt`, `isEditing`, `teacherGrade`, `teacherFeedback`, `createdAt`, `isActive` | Representa una entrega de tarea.  Puede estar en borrador, enviada o calificada.  Para tareas grupales se asocia a un grupo. |
-| **TaskPeerReview** | `id`, `taskId`, `submissionId`, `reviewerId`, `targetStudentId`, `rubric`, `score`, `createdAt` | Resultado de la coevaluación.  Cada registro representa la evaluación de un estudiante hacia un compañero sobre una tarea grupal.  `rubric` contiene los tres criterios y sus puntuaciones; `score` es el promedio ponderado. |
-| **TaskStudentGrade** | `id`, `taskId`, `studentId`, `submissionId`, `teacherComponent`, `peerComponent`, `finalGrade`, `calculatedAt` | Resultado final para cada estudiante en una tarea.  Se calcula combinando la nota del docente (`teacherComponent`) y la media de coevaluaciones (`peerComponent`). |
+| Entidad | Atributos clave | Relaciones |
+|---|---|---|
+| **User** | `id`, `email`, `firstName`, `lastName`, `username`, `createdAt`, `isActive` | Un usuario puede ser **docente** (crea cursos) o **estudiante** (se inscribe en cursos).  Se usa en muchas tablas como referencia de creador o evaluador. |
+| **Course** | Identificador, `name`, `description`, `joinCode` (código de invitación), `teacherId`, `weightingMode` | Un curso pertenece a un docente.  Tiene uno o varios *LearningSpace* y puede estar activo o inactivo.  `weightingMode` permite que el peso de los espacios sea automático (distribución uniforme) o manual. |
+| **Enrollment** | `id`, `studentId`, `courseId`, `enrolledAt`, `isActive`, `status` | Representa la inscripción de un estudiante a un curso.  Incluye el estado `active/suspended`, lo que permite suspender temporalmente a un estudiante. |
+| **LearningSpace** | `id`, `courseId`, `name`, `description`, `position`, `weight`, `weightingMode`, `createdAt`, `lessonsCount`, `tasksCount` | Segmento temático dentro de un curso.  Tiene un peso numérico que determina su contribución a la nota final.  El modo de ponderación puede ser automático o manual. |
+| **Lesson** | `id`, `learningSpaceId`, `title`, `description`, `position`, `createdAt` | Representa una lección dentro de un *LearningSpace* y contiene contenido a través de *ContentBlock*. |
+| **ContentBlock** | `id`, `ownerType` (`lesson` o `submission`), `ownerId`, `type` (por ejemplo `text`, `pdf`, `video`), `position`, `data` | Permite almacenar distintos tipos de contenido.  Para bloques de texto, el campo `data` contiene Markdown normalizado. |
+| **LearningSpaceGroup** | `id`, `learningSpaceId`, `name`, `description`, `maxMembers`, `createdBy`, `createdAt`, `isActive` | Grupo de trabajo para tareas de tipo grupal.  El campo `maxMembers` define la capacidad máxima. |
+| **LearningSpaceGroupMembership** | `id`, `groupId`, `studentId`, `joinedAt`, `isActive` | Inscripción de un estudiante en un grupo específico.  Se puede activar o desactivar para permitir que un estudiante abandone un grupo. |
+| **Task** | `id`, `learningSpaceId`, `title`, `description`, `position`, `type` (individual o group), `weight`, `dueDate`, `teacherRatio`, `peerRatio`, `createdBy`, `createdAt`, `isActive` | Una tarea puede ser individual o grupal.  Los campos `teacherRatio` y `peerRatio` determinan el porcentaje de la nota asignado por el docente y por la co‑evaluación.  Los getters calculan si la tarea está vencida (`isOverdue`), si requiere revisión por pares (`requiresPeerReview`) y si las proporciones suman 100 %. |
+| **TaskSubmission** | `id`, `taskId`, `studentId`/`groupId`, `status` (`draft/submitted/graded`), `submittedAt`, `isEditing`, `whoIsEditing`, `teacherGrade`, `teacherFeedback`, `createdAt`, `isActive` | Representa la entrega de una tarea por un estudiante o grupo.  Incluye un mecanismo de bloqueo (`isEditing` y `whoIsEditing`) para evitar conflictos en ediciones colaborativas. |
+| **TaskPeerReview** | `id`, `taskId`, `submissionId`, `reviewerId`, `targetStudentId`, `rubric` | Almacena una co‑evaluación realizada por un estudiante sobre la entrega de un compañero.  La rúbrica se compone de criterios ponderados, cada uno con puntuación y comentarios.  Existe otra rúbrica de coevaluación grupal en `core/config/peer_review_rubric.dart`. |
+| **TaskStudentGrade** | `id`, `taskId`, `studentId`, `submissionId`, `teacherComponent`, `peerComponent`, `finalGrade`, `calculatedAt` | Resultado numérico de la entrega para un estudiante.  Calcula la relación entre las componentes del docente y de los pares (`teacherRatio()` y `peerRatio()`). |
 
-## Casos de uso implementados
+### Rúbricas de co‑evaluación
 
-El paquete `lib/domain/use_cases` contiene clases que implementan la lógica de negocio.  Algunos ejemplos:
+Las co‑evaluaciones se basan en rúbricas con criterios definidos y ponderaciones.  Existen dos configuraciones: una rúbrica **detallada** con criterios como comprensión de la tarea, calidad del contenido, responsabilidad, colaboración, autorregulación, comunicación y ciudadanía, y una rúbrica **breve** para co‑evaluaciones grupales que evalúa puntualidad, contribuciones, compromiso y actitud.  Cada criterio tiene una escala de 2 a 5 puntos con descripciones cualitativas para guiar al evaluador.  El cálculo de la nota ponderada se realiza en la clase `PeerReviewRubric`, normalizando cada peso y sumando las puntuaciones.
 
-* **Crear curso (`CreateCourseUseCase`)**: genera un código de inscripción único, inserta el curso a través del repositorio y lo devuelve con su identificador.
-* **Actualizar curso y espacio de aprendizaje**: permite cambiar nombre, descripción, peso y modo de ponderación.  También recalcula pesos automáticamente cuando se insertan o reordenan espacios o tareas (`AutoRecalculateLearningSpaceWeightsUseCase`, `AutoRecalculateTaskWeightsUseCase`).
-* **Inscribir estudiante (`EnrollToCourseUseCase`)**: añade una relación `Enrollment` entre el estudiante y un curso cuando ingresa el código de inscripción.
-* **Gestionar grupos y membresías**: incluye crear grupos, unirse o abandonar un grupo, listar miembros (`CreateGroupUseCase`, `JoinGroupUseCase`, etc.).
-* **Entregar tareas**: los estudiantes guardan borradores (`SaveSubmissionDraftUseCase`), envían la entrega (`SubmitTaskUseCase`) y el docente puede calificar (`GradeSubmissionUseCase`).
-* **Coevaluación**: al finalizar una entrega grupal, cada estudiante evalúa a sus compañeros; las notas se almacenan mediante `CreateTaskPeerReviewUseCase` y pueden actualizarse con `UpdateTaskPeerReviewUseCase`.  El promedio de coevaluaciones se calcula con `CalculatePeerScoreUseCase`.
-* **Calcular calificaciones**: `CalculateFinalGradeUseCase` combina la nota del docente y la coevaluación según los pesos definidos; `GetStudentGradesOverviewUseCase` construye el panel de calificaciones para el estudiante y muestra promedios globales, componentes y tareas destacadas.
+## Casos de uso principales
 
-## Tecnologías y dependencias
+Los casos de uso encapsulan la lógica de negocio y permiten mantener la interfaz gráfica desacoplada de la persistencia.  Algunos de los más importantes son:
 
-El proyecto está implementado en **Dart** utilizando **Flutter**.  Algunas librerías destacadas:
+1. **Gestión de autenticación**: `AuthNotifier` gestiona el inicio de sesión, registro y renovación de tokens.  Utiliza `flutter_secure_storage` para persistir las credenciales y `RobleService.login()` para autenticar al usuario.
+2. **Creación de cursos**: `CreateCourseUseCase` genera un código de inscripción único (6 caracteres alfanuméricos) y crea un nuevo `Course` asociado al docente.  La página de creación muestra directrices sobre la generación y el momento de compartir el código.
+3. **Inscripción a cursos**: `EnrollToCourseUseCase` permite a un estudiante inscribirse a un curso mediante el `joinCode`.  Verifica que el curso exista, que esté activo y que el estudiante no sea el docente.  Si el estudiante ya estaba inscrito y suspendido, se reactiva la inscripción.
+4. **Gestión de espacios de aprendizaje**: `CreateLearningSpaceUseCase`, `UpdateLearningSpaceUseCase`, `ReorderLearningSpacesUseCase` y `AutoRecalculateLearningSpaceWeightsUseCase` permiten crear, actualizar, reordenar y recalcular los pesos de los *LearningSpace*.  Cuando el modo de ponderación es automático, la suma de pesos se distribuye equitativamente.
+5. **Gestión de lecciones y contenido**: se pueden crear lecciones dentro de un espacio, y luego añadir bloques de contenido (`ContentBlock`) de tipo texto, vídeo o PDF mediante casos de uso como `AddTextBlockUseCase` o `AddPdfBlockUseCase`.  Los bloques se pueden reordenar y editar.
+6. **Grupos de trabajo**: Los docentes pueden crear grupos con un número máximo de integrantes (`maxMembers`) para tareas grupales.  Los estudiantes se unen o abandonan grupos mediante `JoinGroupUseCase` y `LeaveGroupUseCase`.
+7. **Creación y evaluación de tareas**: `CreateTaskUseCase` admite tareas individuales o grupales, asignándoles un peso y fecha límite.  El docente define el porcentaje de evaluación docente (`teacherRatio`) y de pares (`peerRatio`); el modelo valida que la suma sea 100 %.  Para tareas con co‑evaluación se utiliza `ToggleTaskPeerReviewUseCase`.
+8. **Gestión de entregas**: `TaskSubmission` representa el envío de una tarea.  Los estudiantes pueden guardar borradores, enviar la tarea (`status = submitted`) y, en el caso de grupos, evitar conflictos de edición mediante un semáforo (`isEditing` y `whoIsEditing`).  Los docentes califican con una nota y retroalimentación, y el sistema calcula la nota final en `TaskStudentGrade` combinando la calificación docente y la nota de pares.
+9. **Co‑evaluación**: `TaskPeerReview` almacena las evaluaciones de pares.  El flujo está soportado por `CreateTaskPeerReviewUseCase`, `ListPeerReviewsForSubmissionUseCase` y `ValidatePeerReviewUseCase`.  `AiService.validatePeerReview()` envía la evaluación a un servicio externo de IA para verificar si es respetuosa y coherente antes de registrarla definitivamente.
+10. **Cálculo y visualización de notas**: Use cases como `GetStudentGradesOverviewUseCase` y `GetTeacherGradesOverviewUseCase` agregan las notas de las tareas y generan estadísticas para la vista de dashboard de estudiantes y docentes.
 
-- **Flutter Riverpod**: gestión del estado reactivo.
-- **GetX (Get)**: navegación y rutas.
-- **Dio** y **http**: comunicación HTTP con la API de ROBLE.
-- **shared_preferences**, **flutter_secure_storage** y **hive**: persistencia local de tokens y configuraciones.
-- **intl** y **flutter_localizations**: soporte multilingüe (español e inglés).
-- **flutter_markdown** y **flutter_quill**: edición y renderizado de contenido textual.
+## Navegación y presentación
 
-Además, se usa **dotenv** para cargar variables de entorno (`.env`) que contienen la URL base de la API y secretos.  El archivo `.env` debe incluir al menos `ROBLE_API_URL` y claves para autenticación.
+La interfaz está dividida en una serie de páginas organizadas mediante navegación por rutas y un *bottom navigation bar* contextual:
 
-## Construcción e instalación
+- **AuthGate** decide si mostrar la pantalla de inicio de sesión/registro o la *HomePage* dependiendo del estado de autenticación.  La página de inicio permite alternar entre modo **iniciar sesión** y **registrarse** con animaciones, validación de correos y nombres de usuario y código de verificación.
+- **HomePage** es el panel principal y se adapta según el rol del usuario:
+  - Para **estudiantes**, muestra las tarjetas de cursos activos, inactivos y un botón para inscribirse mediante código.  También ofrece un **dashboard de notas** donde se muestran promedios, tareas con y sin co‑evaluación y un indicador de desempeño.
+  - Para **docentes**, lista los cursos que han creado, con opciones para filtrarlos por estado y crear cursos nuevos.
+- **CourseDetailPage** permite navegar a los *LearningSpace* asociados, ver su peso dentro del curso y acceder a acciones como crear espacio, editar o reordenar.  También muestra estadísticas de estudiantes inscritos.
+- **LearningSpaceDetailPage** muestra las **lecciones** y **tareas** de ese espacio.  Desde aquí el docente crea nuevas lecciones, tareas o grupos, configura el modo de ponderación y reordena elementos.
+- **LessonDetailPage** permite editar los **bloques de contenido** que componen la lección.  El editor de Markdown admite vista previa en vivo y se pueden incorporar vídeos o documentos PDF.
+- **TaskDetailPage** se adapta al rol:
+  - Para docentes, muestra la lista de entregas, permite calificarlas, ajustar ratios y activar/desactivar co‑evaluación.
+  - Para estudiantes, permite acceder al editor de entrega (`TaskSubmissionEditorPage`), enviar la tarea, ver su estado y, si aplica, realizar la co‑evaluación de sus compañeros a través de un **wizard** guiado (`TaskPeerReviewWizardPage`).
+- **GroupsPage** y **GroupDetailPage** gestionan los grupos de trabajo.  Los estudiantes pueden unirse a un grupo siempre que no exceda `maxMembers` y pueden abandonar el grupo.  El docente ve la composición y estado de cada grupo.
+- **NotificationsPage** centraliza las notificaciones generadas por el sistema, como nuevas tareas, evaluaciones recibidas o cambios de estado.
+- **SettingsPage** incluye opciones para cambiar el tema (claro/oscuro), gestionar sesión y ver información de la aplicación.
 
-1. **Requisitos previos**: tener instalado Flutter 3.10 o superior y un entorno de ejecución de Dart.  Para compilar para Android o iOS se necesita Android Studio o Xcode.
-2. **Clonar el repositorio** y posicionarse en la raíz del proyecto.
-3. **Configurar las variables de entorno**: crear un archivo `.env` copiando `.env.example` (si existe) e introducir la URL de la API de ROBLE y tokens de prueba.  Este archivo se incluye en `assets` para que `flutter_dotenv` pueda cargarlo.
-4. Ejecutar `flutter pub get` para instalar dependencias.
-5. Correr la aplicación con `flutter run` (para emuladores) o construir una APK con `flutter build apk`.  El proyecto es multiplataforma y soporta Android, iOS, web, Windows, macOS y Linux.
+## Consideraciones de seguridad y buenas prácticas
 
-## Limitaciones y trabajo futuro
+- **Persistencia segura de credenciales**: Los tokens de acceso y refresco se almacenan con `flutter_secure_storage` y se actualizan automáticamente cuando es necesario.
+- **Manejo de errores**: Cada operación asíncrona envuelve las excepciones en mensajes de error amigables para el usuario.  Los proveedores de estado propagan un flag `isLoading` y un campo `error` para que la interfaz muestre indicadores de carga o mensajes de fallo adecuados.
+- **Internacionalización**: El proyecto soporta español e inglés.  La configuración de `Intl` establece la localización por defecto en español y se registra `FlutterQuillLocalizations` para el editor de texto.
+- **Validación de co‑evaluaciones**: Para proteger a los estudiantes de comentarios irrespetuosos se integra `AiService.validatePeerReview()`, que analiza el contenido de la rúbrica y devuelve si es válida o no.  De este modo se mitigan abusos antes de almacenar la evaluación.
 
-* **Sin orquestador de IA**: aunque el documento original describe un módulo de inteligencia artificial para generar resúmenes de coevaluaciones【763381898702026†L1138-L1204】, la versión actual no implementa ninguna integración de IA.  Todas las calificaciones se calculan mediante promedios simples y ponderaciones estáticas.  La incorporación de un orquestador de IA para elaborar dashboards más inteligentes o sugerencias automáticas constituye una línea futura de trabajo.
-* **Rol implícito**: no existe un campo “rol” en el modelo de usuario; por lo tanto, la aplicación no impide que un estudiante cree cursos o que un docente se inscriba como estudiante.  Implementar un control de roles más estricto podría mejorar la experiencia y seguridad.
-* **Documentación de usuario**: la aplicación carece de un manual de usuario detallado o tutorial integrado.  Sería conveniente añadir guías de navegación y vídeos para mejorar la usabilidad.
-* **Licencia y comunidad**: el repositorio no incluye un archivo de licencia ni lineamientos de contribución; esto limita la adopción y colaboración externa.  Se recomienda añadir una licencia abierta (por ejemplo MIT o GPL) y un código de conducta.
-* **Pruebas y validación**: actualmente no se incluyen pruebas automatizadas ni se cuenta con un experimento de validación del modelo pedagógico.  La fase de validación puede abordarse mediante evaluaciones heurísticas basadas en estándares de calidad de software (ISO 9126) y madurez de procesos (ISO 15504)【816343599882085†L169-L216】【437445147658686†L266-L303】, tal como se sugiere en el informe final.
+## Conclusiones
 
-## Conclusión
-
-CourSEVEN es un prototipo funcional que integra un modelo de aprendizaje basado en proyectos y coevaluación entre pares.  A pesar de ser una versión temprana, demuestra cómo es posible utilizar **Flutter** y una arquitectura limpia para construir una aplicación educativa modular, extensible y multiplataforma.  La documentación aquí presentada describe su estructura interna y sus principales componentes para facilitar el entendimiento, mantenimiento y mejora futura del proyecto.
+CourSEVEN propone una plataforma integral de aprendizaje donde la gestión de cursos, lecciones y tareas se complementa con un sistema de co‑evaluación.  Su arquitectura modular facilita la incorporación de nuevas funcionalidades, como otros tipos de rúbricas, informes o integraciones externas manteniendo un código limpio y bien organizado
